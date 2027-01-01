@@ -1,6 +1,6 @@
 # test_netpbmfile.py
 
-# Copyright (c) 2011-2026, Christoph Gohlke
+# Copyright (c) 2011-2027, Christoph Gohlke
 # All rights reserved.
 #
 # Redistribution and use in source and binary forms, with or without
@@ -27,11 +27,17 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
+# Any code or documentation derived from this source or its documentation,
+# including ports, translations, and reimplementations, whether produced by
+# humans or AI, MUST retain the above copyright notice and the license text.
+
 """Unittests for the netpbmfile package.
 
-:Version: 2026.10.15
+:Version: 2027.1.1
 
 """
+
+from __future__ import annotations
 
 import glob
 import hashlib
@@ -40,13 +46,21 @@ import itertools
 import os
 import sys
 import tempfile
+from typing import Any, Literal
 
 import numpy
 import pytest
 from numpy.testing import assert_array_equal
 
 import netpbmfile
-from netpbmfile import FILE_EXTENSIONS, NetpbmFile, imread, imwrite
+from netpbmfile import (
+    FILE_EXTENSIONS,
+    ByteOrder,
+    MagicNumber,
+    NetpbmFile,
+    imread,
+    imwrite,
+)
 
 TEST_DIR = os.path.dirname(__file__)
 TEMP_DIR = os.path.join(TEST_DIR, '_tmp')
@@ -58,7 +72,9 @@ if not os.path.exists(TEMP_DIR):
 class TempFileName:
     """Temporary file name context manager."""
 
-    def __init__(self, name=None, ext='', *, remove=False):
+    def __init__(
+        self, name: str | None = None, ext: str = '', *, remove: bool = False
+    ):
         self.remove = remove or tempfile.gettempdir() == TEMP_DIR
         if not name:
             with tempfile.NamedTemporaryFile(prefix='test_') as fh:
@@ -66,10 +82,15 @@ class TempFileName:
         else:
             self.name = os.path.join(TEMP_DIR, f'test_{name}{ext}')
 
-    def __enter__(self):
+    def __enter__(self) -> Any:
         return self.name
 
-    def __exit__(self, exc_type, exc_value, traceback):
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: object,
+    ) -> None:
         if self.remove:
             try:
                 os.remove(self.name)
@@ -77,12 +98,12 @@ class TempFileName:
                 pass
 
 
-def md5(a):
+def md5(a: numpy.ndarray) -> bytes:
     """Return MD5 of numpy array data."""
     return hashlib.md5(numpy.ascontiguousarray(a).data).digest()
 
 
-def idfn(val):
+def idfn(val: bytes | None) -> str | None:
     """Replace checksum bytes test IDs with 'md5'."""
     return 'md5' if isinstance(val, bytes) else None
 
@@ -326,7 +347,7 @@ FILES = [
 
 
 @pytest.mark.skipif(__doc__ is None, reason='__doc__ is None')
-def test_version():
+def test_version() -> None:
     """Assert netpbmfile versions match docstrings."""
     ver = ':Version: ' + netpbmfile.__version__
     assert __doc__ is not None
@@ -338,21 +359,26 @@ def test_version():
 @pytest.mark.parametrize(
     ('name', 'magicnumber'),
     [
-        ('bilevel', 'p1'),
-        ('bilevel', 'p4'),
-        ('gray8', 'p2'),
-        ('gray8', 'p5'),
-        ('gray16', 'p2'),
-        ('gray16', 'p5'),
-        ('rgb24', 'p3'),
-        ('rgb24', 'p6'),
-        ('rgb48', 'p3'),
-        ('rgb48', 'p6'),
+        ('bilevel', 'P1'),
+        ('bilevel', 'P4'),
+        ('gray8', 'P2'),
+        ('gray8', 'P5'),
+        ('gray16', 'P2'),
+        ('gray16', 'P5'),
+        ('rgb24', 'P3'),
+        ('rgb24', 'P6'),
+        ('rgb48', 'P3'),
+        ('rgb48', 'P6'),
     ],
 )
 @pytest.mark.parametrize('multi', [False, True])
 @pytest.mark.parametrize('pam', [False, True])
-def test_roundtrip(name, magicnumber, multi, pam):
+def test_roundtrip(
+    name: str,
+    magicnumber: MagicNumber,
+    multi: Literal[False, True],
+    pam: Literal[False, True],
+) -> None:
     """Test writing and reading PNM and PAM formats."""
     comment = 'written by netpbmfile.py'
     data = globals()[name.upper()]
@@ -365,7 +391,6 @@ def test_roundtrip(name, magicnumber, multi, pam):
         ext = 'pnm'
     filename = f'{name}{"x4" if multi else ""}.{magicnumber}.{ext}'
     with TempFileName(filename) as temp:
-        magicnumber = magicnumber.upper()
         if not multi:
             data = data[0]
         imwrite(temp, data, magicnumber=magicnumber, comment=comment)
@@ -394,13 +419,21 @@ def test_roundtrip(name, magicnumber, multi, pam):
     FILES,
     ids=idfn,
 )
-def test_file(filename, magicnumber, dtype, axes, shape, maxval, md5hash):
+def test_file(
+    filename: str,
+    magicnumber: MagicNumber,
+    dtype: str,
+    axes: str,
+    shape: tuple[int, ...],
+    maxval: int,
+    md5hash: bytes,
+) -> None:
     """Verify files can be read and rewritten."""
     filepath = os.path.join(TEST_DIR, filename)
     if not os.path.exists(filepath):
         pytest.skip(f'{filename} not found')
 
-    byteorder = '<' if dtype[:2] == '<u' else None
+    byteorder: ByteOrder | None = '<' if dtype[:2] == '<u' else None
     multitext = magicnumber in 'P1 P2 P3' and axes[0] == 'I'
     if multitext:
         axes = axes[1:]
@@ -465,7 +498,7 @@ def test_file(filename, magicnumber, dtype, axes, shape, maxval, md5hash):
 
     # rewrite as text/binary into BytesIO
     if magicnumber in 'P1 P2 P3 P4 P5 P6':
-        magicnumber = {
+        magicnumber_ = {
             'P1': 'P4',
             'P2': 'P5',
             'P3': 'P6',
@@ -474,10 +507,10 @@ def test_file(filename, magicnumber, dtype, axes, shape, maxval, md5hash):
             'P6': 'P3',
         }[magicnumber]
         temp = io.BytesIO()
-        imwrite(temp, data, magicnumber=magicnumber, maxval=maxval)
+        imwrite(temp, data, magicnumber=magicnumber_, maxval=maxval)  # type: ignore[arg-type]
         with NetpbmFile(temp) as fh:
             str(fh)
-            assert fh.magicnumber == magicnumber
+            assert fh.magicnumber == magicnumber_
             assert fh.maxval == maxval
             if fh.axes[0] != 'I' and axes[0] != 'I':
                 assert fh.axes == axes
@@ -507,7 +540,7 @@ def test_file(filename, magicnumber, dtype, axes, shape, maxval, md5hash):
             assert_array_equal(fh.asarray(), data)
 
 
-def test_byteorder():
+def test_byteorder() -> None:
     """Test writing little-endian P5. Read and write open file handle."""
     data = GRAY16
     with TempFileName('gray16_le.p5.pgm') as temp:
@@ -526,7 +559,7 @@ def test_byteorder():
                 assert fh.dtype != data.dtype
 
 
-def test_non_netpbm():
+def test_non_netpbm() -> None:
     """Test non-netpbm formats."""
     with pytest.raises(ValueError):
         imread(os.path.join(TEST_DIR, 'data.npy'))
@@ -535,7 +568,7 @@ def test_non_netpbm():
         imread(io.BytesIO(b'P7      '))
 
 
-def test_maxval_out_of_range():
+def test_maxval_out_of_range() -> None:
     """Test samples not fitting dtype of explicit maxval are rejected."""
     with pytest.raises(ValueError):
         imwrite(io.BytesIO(), numpy.array([[300]], 'u2'), maxval=255)
@@ -551,7 +584,7 @@ def test_maxval_out_of_range():
     assert_array_equal(imread(temp), [[-128, 127]])
 
 
-def test_write_current_position():
+def test_write_current_position() -> None:
     """Test writing to open file starts at current position."""
     temp = io.BytesIO()
     temp.write(b'prefix')
@@ -559,7 +592,7 @@ def test_write_current_position():
     assert temp.getvalue().startswith(b'prefixP5')
 
 
-def test_parse_error_keeps_stream_open():
+def test_parse_error_keeps_stream_open() -> None:
     """Test malformed header does not close caller-owned stream."""
     temp = io.BytesIO(b'P5 invalid header')
     with pytest.raises(ValueError):
@@ -567,7 +600,7 @@ def test_parse_error_keeps_stream_open():
     assert not temp.closed
 
 
-def test_write_xv_not_supported():
+def test_write_xv_not_supported() -> None:
     """Test writing XV format raises."""
     filepath = os.path.join(TEST_DIR, 'P7_332.pam')
     if not os.path.exists(filepath):
@@ -592,10 +625,11 @@ def test_write_xv_not_supported():
         )
     ),
 )
-def test_glob(filename):
+def test_glob(filename: str) -> None:
     """Test read all Netpbm files."""
-    if 'empty' in filename or 'negative_size' in filename:
-        pytest.skip(f'{filename} skipped')
+    for name in ('empty', 'negative_size', 'invalid'):
+        if name in filename:
+            pytest.skip(f'{filename} skipped')
     filename = os.path.join(TEST_DIR, filename)
     with NetpbmFile(filename) as fh:
         fh.asarray()
@@ -612,6 +646,3 @@ if __name__ == '__main__':
     argv.append('--cov=netpbmfile')
     argv.append('--verbose')
     sys.exit(pytest.main(argv))
-
-# mypy: allow-untyped-defs
-# mypy: check-untyped-defs=False
